@@ -7,7 +7,8 @@
     "build": "tsc",
     "worker": "npm run build && node lib/worker.js",
     "requests": "node lib/requests.js",
-    "approve": "npm run build && node lib/approve.js"
+    "approve": "npm run build && node lib/approve.js",
+    "retention": "npm run build && node lib/retention.js"
   },
   "engines": {
     "node": ">=22.13.0"

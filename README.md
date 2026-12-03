@@ -12,43 +12,19 @@ These two Workflows are expected to be started by Schedules:
 
 ## A Step-by-Step Guideline to Use Time Skipping
 
-#### **Step1: get the pre-release CLI, start local server and worker**
+#### **Step1: build the CLI, start local server and worker**
 
-All CLI examples below use `/tmp/temporal-ts`, the pre-release CLI binary from
-the [v1.9.4-time-skipping pre-release](https://github.com/temporalio/cli/releases/tag/v1.9.4-time-skipping).
-Use this path for both server and client commands.
-This keeps your existing `temporal` command unchanged and requires no PATH setup.
-`/tmp` is usually cleared on restart (macOS and most Linux distributions), so repeat this step after a reboot.
+All CLI examples use `/tmp/temporal-ts`, built from `fx/time-skipping-cli` at
+commit [`e8ea04b`](https://github.com/temporalio/cli/commit/e8ea04b90e75ddcef0f53fca97e20edb00d1778b).
+It uses Server `v1.33.0-168.3`, API `v1.64.4`, Go SDK
+`v1.52.1-0.20261202231524-20e9cbc2994f` (SDK main), and UI Server `v2.56.4`.
+The TypeScript Worker dependencies remain pinned in `package-lock.json`.
 
-**Option A: download the prebuilt binary (no Go needed)**
-
-```bash
-# macOS on Apple silicon. For other platforms, replace darwin_arm64 with
-# darwin_amd64, linux_amd64 or linux_arm64.
-curl -fsSL -o /tmp/temporal-ts.tar.gz \
-  https://github.com/temporalio/cli/releases/download/v1.9.4-time-skipping/temporal_cli_1.9.4-time-skipping_darwin_arm64.tar.gz
-tar xzf /tmp/temporal-ts.tar.gz -C /tmp temporal
-mv /tmp/temporal /tmp/temporal-ts
-/tmp/temporal-ts --version
-```
-
-If you download the archive with a browser instead of `curl`, macOS Gatekeeper
-blocks the binary. Clear the quarantine flag with
-`xattr -d com.apple.quarantine /tmp/temporal-ts`.
-
-On Windows, download the Windows asset from the release page and use the path to
-`temporal.exe` in place of `/tmp/temporal-ts`.
-
-**Option B: build from source (needs Go 1.27.3 or later)**
-
-Download **Source code (zip)** or **Source code (tar.gz)** from the Assets section of
-the pre-release and extract it. In the build command below, replace `/path/to/the/extracted-CLI-source`
-with the extracted directory. With an older Go and the default `GOTOOLCHAIN=auto`,
-Go downloads 1.27.3 automatically.
+Build from the CLI checkout with Go 1.27.3 or later:
 
 ```bash
-# build the pre-release CLI
-cd /path/to/the/extracted-CLI-source
+cd /path/to/cli
+git checkout e8ea04b90e75ddcef0f53fca97e20edb00d1778b
 go build -o /tmp/temporal-ts ./cmd/temporal
 ```
 
@@ -194,6 +170,20 @@ npm run approve -- "$WORKFLOW_ID"
 # this workflow will end in a state that no one "approves" it.
 
 ```
+
+## Schedule retention examples
+
+With the server and Worker running, use the same weekly Schedule and Skip policy:
+
+```bash
+npm run retention -- end-time
+npm run retention -- limited-actions
+```
+
+These check `spec.end_time` and `state.limited_actions=true` with
+`state.remaining_actions` reaching zero. Both Schedules remain in `ListSchedules`
+at +1 day and disappear when fast-forwarding toward +30 days. The default
+seven-day idle retention can delete the Schedule before the +30-day target.
 
 ## Schedule overlap policies and time skipping
 
