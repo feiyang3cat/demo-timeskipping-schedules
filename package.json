@@ -8,8 +8,6 @@
     "worker": "npm run build && node lib/worker.js",
     "requests": "node lib/requests.js",
     "approve": "npm run build && node lib/approve.js",
-    "setup-cli": "bash scripts/setup-cli.sh",
-    "test": "npm run build && node scripts/test-demo.cjs",
     "retention": "npm run build && node lib/retention.js"
   },
   "engines": {

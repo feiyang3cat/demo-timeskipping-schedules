@@ -12,37 +12,21 @@ These two Workflows are expected to be started by Schedules:
 
 ## A Step-by-Step Guideline to Use Time Skipping
 
-#### **Step1: build the pinned CLI, start local server and worker**
+#### **Step1: build the CLI, start local server and worker**
 
-All CLI examples below use `/tmp/temporal-ts`, built from commit
-[`e8ea04b90e75ddcef0f53fca97e20edb00d1778b`](https://github.com/temporalio/cli/commit/e8ea04b90e75ddcef0f53fca97e20edb00d1778b)
-on `fx/time-skipping-cli`. The exact commit is recorded in
-[`.temporal-cli-version`](.temporal-cli-version); setup does not follow the branch
-as it changes.
+All CLI examples use `/tmp/temporal-ts`, built from `fx/time-skipping-cli` at
+commit [`e8ea04b`](https://github.com/temporalio/cli/commit/e8ea04b90e75ddcef0f53fca97e20edb00d1778b).
+It uses Server `v1.33.0-168.3`, API `v1.64.4`, Go SDK
+`v1.52.1-0.20261202231524-20e9cbc2994f` (SDK main), and UI Server `v2.56.4`.
+The TypeScript Worker dependencies remain pinned in `package-lock.json`.
 
-This build embeds Server `v1.33.0-168.3`, API `v1.64.4`, Go SDK main commit
-`20e9cbc2994f` (`v1.52.1-0.20261202231524-20e9cbc2994f`), and UI Server
-`v2.56.4`. The demo Worker uses the TypeScript SDK versions in `package-lock.json`.
-
-Use this binary for both server and client commands. Your installed `temporal`
-command stays unchanged. Setup requires Git and Go 1.27.3 or later; with the
-default `GOTOOLCHAIN=auto`, Go can download the required toolchain.
+Build from the CLI checkout with Go 1.27.3 or later:
 
 ```bash
-cd /path/to/demo-timeskipping-schedules
-npm run setup-cli
+cd /path/to/cli
+git checkout e8ea04b90e75ddcef0f53fca97e20edb00d1778b
+go build -o /tmp/temporal-ts ./cmd/temporal
 ```
-
-Setup fetches the exact CLI commit into a temporary checkout and builds
-`/tmp/temporal-ts`. To reuse a clean local CLI checkout already at the pinned
-commit:
-
-```bash
-TEMPORAL_CLI_SOURCE_DIR="$HOME/projects/cli" npm run setup-cli
-```
-
-Repeat setup after a reboot if `/tmp` was cleared. To update the CLI later, change
-`.temporal-cli-version`, update the versions above, rebuild, and run `npm test`.
 
 **Start the local server and the Worker**
 
@@ -189,61 +173,17 @@ npm run approve -- "$WORKFLOW_ID"
 
 ## Schedule retention examples
 
-Keep the local server and Worker from Step 1 running. These examples use the
-same **weekly (`7d`) interval**, **Skip** overlap policy, task queue, and
-`workflowWithActivityAndTimer` as Step 2. Each uses a unique Schedule ID and runs
-two weekly Workflows with time skipping propagated to their one-hour timers.
-The pinned Server's default Schedule idle retention is **seven days**; these
-examples do not shorten it.
-
-### End-time Schedule (`spec.end_time`)
+With the server and Worker running, use the same weekly Schedule and Skip policy:
 
 ```bash
 npm run retention -- end-time
-```
-
-The example sets `spec.end_time` to one hour after the second upcoming weekly
-boundary (`spec.endAt` in the TypeScript SDK). The weekly interval itself is
-unchanged. After creating the Schedule, it:
-
-1. Fast-forwards to **one day after `end_time`**. Both Workflows must have
-   completed, and the Schedule must still appear in `ListSchedules`.
-2. Requests a fast-forward to **30 days after that same `end_time`**, then checks
-   that the Schedule has disappeared from `ListSchedules` and that
-   `DescribeSchedule` returns `NOT_FOUND`.
-
-### Action-limited Schedule (`state.limited_actions`)
-
-```bash
 npm run retention -- limited-actions
 ```
 
-This example leaves `spec.end_time` unset and starts with
-`state.limited_actions=true` and `state.remaining_actions=2`. In the TypeScript
-SDK, setting `state.remainingActions: 2` enables the limit automatically. It:
-
-1. Fast-forwards to **one day after the second and final weekly action**.
-   `remaining_actions` must have reached zero, both Workflows must have
-   completed, and the Schedule must still appear in `ListSchedules`.
-2. Requests a fast-forward to **30 days after that same final action**, then
-   checks for absence from `ListSchedules` and `NOT_FOUND` from
-   `DescribeSchedule`.
-
-Both examples read every page of the actual `ListSchedules` RPC and allow for
-visibility indexing to catch up. They never delete or pause the Schedule to
-produce the expected result. After the one-day checkpoint, the second
-fast-forward advances **to** the original 30-day checkpoint; it does not add
-another 30 days to the already-advanced virtual clock.
-
-The Server may automatically delete the Schedule at its idle deadline before
-its clock reaches the requested 30-day target. This is an expected outcome:
-there is no live Schedule left to finish or poll that fast-forward. The runner
-reports that distinction instead of claiming its clock reached 30 days. Updates
-can also move the idle deadline, so these checks verify the requested one-day
-and 30-day visibility outcomes rather than an exact deletion instant.
-
-Source: [`src/retention.ts`](src/retention.ts). Both cases are also included in
-`npm test`, using the isolated test server and Worker.
+These check `spec.end_time` and `state.limited_actions=true` with
+`state.remaining_actions` reaching zero. Both Schedules remain in `ListSchedules`
+at +1 day and disappear when fast-forwarding toward +30 days. The default
+seven-day idle retention can delete the Schedule before the +30-day target.
 
 ## Schedule overlap policies and time skipping
 
@@ -271,20 +211,3 @@ If you once ran `temporal cloud login` without `--profile`, its OAuth token was 
 `default` CLI profile, and the CLI sends it to every server, including this local one.
 Either run `temporal cloud logout`, or run this demo in a terminal where you first
 `export TEMPORAL_CONFIG_FILE=/dev/null`.
-
-## Verify the demo
-
-```bash
-npm ci
-npm run setup-cli
-npm test
-```
-
-The integration test builds the TypeScript project and uses the pinned CLI to
-start an isolated in-memory server and Worker on temporary ports. It runs the
-weekly Skip Schedule with a 30-day fast-forward, the weekly AllowAll Schedule
-with propagation disabled, the approval Signal flow, and the no-approval timeout
-flow. It also checks that approval fails before the request exists and runs
-both Schedule retention examples above. The test stops its server and Worker afterward; it does not use your running demo server
-or its approval database. Logs and the test database remain in the temporary
-path printed by the runner for diagnosis.
